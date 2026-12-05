@@ -4576,7 +4576,7 @@ export function buildQuestionsFromParsedParagraphs(
     // Bóc tách sớm nếu trong cùng đoạn mở đầu câu hỏi có dính kèm Lời giải / Hướng dẫn chấm / Đáp án
     let extractedInlineExplanation = '';
     const inlineSolMatch = stemContent.match(
-      /(?:\r?\n|\s{2,}|\.\s+)(?:[*#•+\-–—\s])*(?:Lời\s*giải(?:\s*chi\s*tiết)?|Hướng\s*dẫn(?:\s*chấm|\s*giải)?|Giải\s*chi\s*tiết|HDG|HDC|Thang\s*điểm|Biểu\s*điểm)\s*[:=.\-–—]\s*([\s\S]+)$/i
+      /(?:\r?\n|\s{2,}|\.\s+)(?:[*#•+\-–—\s])*(?:Lời\s*giải(?:\s*chi\s*tiết)?|Hướng\s*dẫn(?:\s*chấm|\s*giải|\s*trả\s*lời)?|Giải\s*chi\s*tiết|HDG|HDC|Thang\s*điểm|Biểu\s*điểm|Gợi\s*ý\s*đáp\s*án|Đáp\s*án\s*gợi\s*ý|Gợi\s*ý\s*trả\s*lời|Gợi\s*ý\s*làm\s*bài)\s*[:=.\-–—]\s*([\s\S]+)$/i
     );
     if (inlineSolMatch && inlineSolMatch.index !== undefined) {
       extractedInlineExplanation = inlineSolMatch[1].trim();
@@ -4632,7 +4632,7 @@ export function buildQuestionsFromParsedParagraphs(
       }
     } else if (currentPart === 'PART_4') {
       const essayAnsMatch = stemContent.match(
-        /(?:Đáp\s*án|Đáp\s*số|ĐS|Lời\s*giải|Hướng\s*dẫn(?:\s*chấm|\s*giải)?|HDC|HDG)\s*[:=]\s*([\s\S]+)$/i
+        /(?:Đáp\s*án|Đáp\s*số|ĐS|Lời\s*giải|Hướng\s*dẫn(?:\s*chấm|\s*giải|\s*trả\s*lời)?|HDC|HDG|Gợi\s*ý(?:\s*đáp\s*án|\s*trả\s*lời|\s*làm\s*bài)?|Đáp\s*án\s*gợi\s*ý)\s*[:=]\s*([\s\S]+)$/i
       );
       if (essayAnsMatch && essayAnsMatch.index !== undefined) {
         currentQuestion.essayAnswer = essayAnsMatch[1].trim();
@@ -4897,7 +4897,7 @@ export function buildQuestionsFromParsedParagraphs(
       para.isAutoNumbered &&
       !/^\s*[*#]?[A-D]\s*[.:)]/i.test(text) &&
       !/^\s*[*#]?[a-d]\s*[).:]/i.test(text) &&
-      !/^(?:Đáp\s*án|Đáp\s*số|ĐS|Lời\s*giải|Hướng\s*dẫn)/i.test(text) &&
+      !/^(?:Đáp\s*án|Đáp\s*số|ĐS|Lời\s*giải|Hướng\s*dẫn|Gợi\s*ý\s*đáp\s*án|Đáp\s*án\s*gợi\s*ý)/i.test(text) &&
       !isAdministrativeExamHeader(text) &&
       !isExamInstructionLine(text);
 
@@ -4942,8 +4942,10 @@ export function buildQuestionsFromParsedParagraphs(
     }
 
     // Kiểm tra dòng Lời giải / Hướng dẫn giải / Hướng dẫn chấm / Đáp án TRƯỚC khi tách phương án để tuyệt đối không đưa lời giải vào đề thi
+    // Bổ sung 05/12/2026 (thầy chốt): "Gợi ý đáp án" của câu tự luận chỉ được
+    // vào đáp án/hướng dẫn chấm phía giáo viên, tuyệt đối cắt khỏi đề học sinh.
     const expMatch = text.match(
-      /^(?:[*#•+\-–—\s])*(?:Lời\s*giải(?:\s*chi\s*tiết)?|Hướng\s*dẫn(?:\s*giải|\s*chấm)?|Giải\s*chi\s*tiết|HDG|HDC|Đáp\s*án(?:\s*tự\s*luận|\s*chi\s*tiết|\s*đúng)?|Thang\s*điểm|Biểu\s*điểm)(?:\s*[:=.\-–—]\s*(.*))?$/i
+      /^(?:[*#•+\-–—\s])*(?:Lời\s*giải(?:\s*chi\s*tiết)?|Hướng\s*dẫn(?:\s*giải|\s*chấm|\s*trả\s*lời)?|Giải\s*chi\s*tiết|HDG|HDC|Đáp\s*án(?:\s*tự\s*luận|\s*chi\s*tiết|\s*đúng)?|Thang\s*điểm|Biểu\s*điểm|Gợi\s*ý\s*đáp\s*án|Đáp\s*án\s*gợi\s*ý|Gợi\s*ý\s*trả\s*lời|Gợi\s*ý\s*làm\s*bài)(?:\s*[:=.\-–—]\s*(.*))?$/i
     );
     if (expMatch && currentQuestion) {
       const expBody = (expMatch[1] || '').trim();
@@ -5064,7 +5066,7 @@ export function buildQuestionsFromParsedParagraphs(
       !inQuestionSolutionBlock &&
       optExtraction.items.length === 0 &&
       subExtraction.items.length === 0 &&
-      !/^(?:Đáp\s*án|Đáp\s*số|ĐS|Lời\s*giải|Hướng\s*dẫn|HDG|HDC|Giải\b|Chọn\s+[A-D]\b)/i.test(text) &&
+      !/^(?:Đáp\s*án|Đáp\s*số|ĐS|Lời\s*giải|Hướng\s*dẫn|HDG|HDC|Giải\b|Chọn\s+[A-D]\b|Gợi\s*ý\s*đáp\s*án|Đáp\s*án\s*gợi\s*ý)/i.test(text) &&
       !isAdministrativeExamHeader(text) &&
       !isExamInstructionLine(text)
     ) {
@@ -5341,7 +5343,7 @@ export function buildQuestionsFromParsedParagraphs(
       }
     } else if (currentQuestion.part === 'PART_4') {
       const essayAnsLine = text.match(
-        /^(?:[*#•+\-–—\s])*(?:Đáp\s*án|Đáp\s*số|ĐS|Kết\s*quả|Lời\s*giải|Hướng\s*dẫn(?:\s*chấm|\s*giải)?|HDC|HDG|Giải|Thang\s*điểm|Biểu\s*điểm)(?:\s*[:=.\-–—]\s*(.*))?$/i
+        /^(?:[*#•+\-–—\s])*(?:Đáp\s*án|Đáp\s*số|ĐS|Kết\s*quả|Lời\s*giải|Hướng\s*dẫn(?:\s*chấm|\s*giải|\s*trả\s*lời)?|HDC|HDG|Giải|Thang\s*điểm|Biểu\s*điểm|Gợi\s*ý(?:\s*đáp\s*án|\s*trả\s*lời|\s*làm\s*bài)?|Đáp\s*án\s*gợi\s*ý)(?:\s*[:=.\-–—]\s*(.*))?$/i
       );
       if (essayAnsLine) {
         inQuestionSolutionBlock = true;

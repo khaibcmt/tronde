@@ -490,7 +490,7 @@ export async function generateShuffledVariants(
   const splitStemAndInlineSolution = (rawStem: string): { cleanStem: string; extractedAns: string } => {
     const trimmed = (rawStem || '').trim();
     const match = trimmed.match(
-      /(?:^|\r?\n|\s{2,}|\.\s+)(?:[*#•+\-–—\s])*(?:Đáp\s*án(?:\s*tự\s*luận|\s*chi\s*tiết|\s*đúng)?|Đáp\s*số|ĐS|Lời\s*giải(?:\s*chi\s*tiết)?|Hướng\s*dẫn(?:\s*chấm|\s*giải)?|HDC|HDG|Thang\s*điểm|Biểu\s*điểm)\s*[:=.\-–—]\s*([\s\S]+)$/i
+      /(?:^|\r?\n|\s{2,}|\.\s+)(?:[*#•+\-–—\s])*(?:Đáp\s*án(?:\s*tự\s*luận|\s*chi\s*tiết|\s*đúng)?|Đáp\s*số|ĐS|Lời\s*giải(?:\s*chi\s*tiết)?|Hướng\s*dẫn(?:\s*chấm|\s*giải|\s*trả\s*lời)?|HDC|HDG|Thang\s*điểm|Biểu\s*điểm|Gợi\s*ý\s*đáp\s*án|Đáp\s*án\s*gợi\s*ý|Gợi\s*ý\s*trả\s*lời|Gợi\s*ý\s*làm\s*bài)\s*[:=.\-–—]\s*([\s\S]+)$/i
     );
     if (match && match.index !== undefined) {
       return {

@@ -2246,7 +2246,7 @@ function stripAnswerAndSolutionFromExamText(rawText: string): string {
   if (!rawText) return '';
   let cleaned = rawText.trim();
   const inlineSolIdx = cleaned.search(
-    /(?:^|\r?\n|\s{2,}|\.\s+)(?:[*#•+\-–—\s])*(?:Đáp\s*án(?:\s*tự\s*luận|\s*chi\s*tiết|\s*đúng|\s*là)?|Đáp\s*số|ĐS|Lời\s*giải(?:\s*chi\s*tiết)?|Hướng\s*dẫn(?:\s*chấm|\s*giải)?|HDC|HDG|Thang\s*điểm|Biểu\s*điểm)\s*[:=.\-–—]/i
+    /(?:^|\r?\n|\s{2,}|\.\s+)(?:[*#•+\-–—\s])*(?:Đáp\s*án(?:\s*tự\s*luận|\s*chi\s*tiết|\s*đúng|\s*là)?|Đáp\s*số|ĐS|Lời\s*giải(?:\s*chi\s*tiết)?|Hướng\s*dẫn(?:\s*chấm|\s*giải|\s*trả\s*lời)?|HDC|HDG|Thang\s*điểm|Biểu\s*điểm|Gợi\s*ý\s*đáp\s*án|Đáp\s*án\s*gợi\s*ý|Gợi\s*ý\s*trả\s*lời|Gợi\s*ý\s*làm\s*bài)\s*[:=.\-–—]/i
   );
   if (inlineSolIdx >= 0) {
     cleaned = cleaned.slice(0, inlineSolIdx).trim();
@@ -2256,7 +2256,7 @@ function stripAnswerAndSolutionFromExamText(rawText: string): string {
     .split(/\r?\n/)
     .filter(
       (line) =>
-        !/^\s*(?:[*#•+\-–—\s])*(?:Đáp\s*án|Đáp\s*số|ĐS|Lời\s*giải|Hướng\s*dẫn(?:\s*chấm|\s*giải)?|HDC|HDG|Giải\s*chi\s*tiết|Thang\s*điểm|Biểu\s*điểm)\b/i.test(
+        !/^\s*(?:[*#•+\-–—\s])*(?:Đáp\s*án|Đáp\s*số|ĐS|Lời\s*giải|Hướng\s*dẫn(?:\s*chấm|\s*giải|\s*trả\s*lời)?|HDC|HDG|Giải\s*chi\s*tiết|Thang\s*điểm|Biểu\s*điểm|Gợi\s*ý\s*đáp\s*án|Đáp\s*án\s*gợi\s*ý|Gợi\s*ý\s*trả\s*lời|Gợi\s*ý\s*làm\s*bài)\b/i.test(
           line.trim()
         )
     )
