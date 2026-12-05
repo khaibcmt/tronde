@@ -2262,6 +2262,12 @@ function stripAnswerAndSolutionFromExamText(rawText: string): string {
     )
     .join('\n')
     .trim();
+  // Cắt nhãn đáp án Đúng/Sai dạng chữ đầy đủ trong ngoặc ở cuối câu/ý
+  // ([Đúng]/[Sai], (Đúng)/(Sai), [đúng]/[sai]...) — đây là dấu hiệu đáp án
+  // của giáo viên, chỉ được ở bảng đáp án, không lộ trong đề học sinh.
+  cleaned = cleaned
+    .replace(/[\[(]\s*(?:Đúng|Sai|True|False)\s*[\])]\s*\.?$/i, '')
+    .trim();
   return cleaned || rawText.trim();
 }
 
@@ -2528,7 +2534,11 @@ function buildQuestionsBodyXml(
       for (let sIdx = 0; sIdx < subs.length; sIdx++) {
         const sub = subs[sIdx];
         const isLast = sIdx === subs.length - 1;
-        const cleanSubText = stripAnswerAndSolutionFromExamText(sub.text);
+        // Cắt thêm nhãn đáp án dạng 1 ký tự ở cuối ý Đúng/Sai ((Đ)/(S), [Đ]/[S])
+        // — phòng phiên đã lưu từ trước còn sót nhãn trong thân ý.
+        const cleanSubText = stripAnswerAndSolutionFromExamText(sub.text)
+          .replace(/[\[(]\s*(?:Đ|S)\s*[\])]\s*\.?$/i, '')
+          .trim();
         const isMarkedTrue = highlightCorrectAnswers && sub.isTrue;
         const displaySubText = highlightCorrectAnswers
           ? `${cleanSubText} [${sub.isTrue ? 'Đúng' : 'Sai'}]`

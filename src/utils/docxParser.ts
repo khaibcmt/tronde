@@ -3373,15 +3373,15 @@ export function enforceStrictFourSubItemsPart2(
         explicitTrue = true;
         cleanSubText = cleanSubText.replace(/^[*#]\s*/, '').trim();
       }
-      if (/(?:(?:\(|\[|[-–—:→]\s*)(?:Đ|Đúng|True)(?:\)|\])?\.?)$/i.test(cleanSubText)) {
+      if (/(?:(?:\(|\[)\s*|[-–—:→]\s*)(?:Đ|Đúng|True)\s*(?:\)|\])?\.?$/i.test(cleanSubText)) {
         explicitTrue = true;
         cleanSubText = cleanSubText
-          .replace(/(?:(?:\(|\[|[-–—:→]\s*)(?:Đ|Đúng|True)(?:\)|\])?\.?)$/i, '')
+          .replace(/(?:(?:\(|\[)\s*|[-–—:→]\s*)(?:Đ|Đúng|True)\s*(?:\)|\])?\.?$/i, '')
           .trim();
-      } else if (/(?:(?:\(|\[|[-–—:→]\s*)(?:S|Sai|False)(?:\)|\])?\.?)$/i.test(cleanSubText)) {
+      } else if (/(?:(?:\(|\[)\s*|[-–—:→]\s*)(?:S|Sai|False)\s*(?:\)|\])?\.?$/i.test(cleanSubText)) {
         explicitTrue = false;
         cleanSubText = cleanSubText
-          .replace(/(?:(?:\(|\[|[-–—:→]\s*)(?:S|Sai|False)(?:\)|\])?\.?)$/i, '')
+          .replace(/(?:(?:\(|\[)\s*|[-–—:→]\s*)(?:S|Sai|False)\s*(?:\)|\])?\.?$/i, '')
           .trim();
       }
       const isTrue =
@@ -3486,15 +3486,15 @@ export function enforceStrictFourSubItemsPart2(
         let cleanSubText = seg.text;
         let explicitTrue: boolean | null = seg.starred ? true : null;
 
-        if (/(?:(?:\(|\[|[-–—:→]\s*)(?:Đ|Đúng|True)(?:\)|\])?\.?)$/i.test(cleanSubText)) {
+        if (/(?:(?:\(|\[)\s*|[-–—:→]\s*)(?:Đ|Đúng|True)\s*(?:\)|\])?\.?$/i.test(cleanSubText)) {
           explicitTrue = true;
           cleanSubText = cleanSubText
-            .replace(/(?:(?:\(|\[|[-–—:→]\s*)(?:Đ|Đúng|True)(?:\)|\])?\.?)$/i, '')
+            .replace(/(?:(?:\(|\[)\s*|[-–—:→]\s*)(?:Đ|Đúng|True)\s*(?:\)|\])?\.?$/i, '')
             .trim();
-        } else if (/(?:(?:\(|\[|[-–—:→]\s*)(?:S|Sai|False)(?:\)|\])?\.?)$/i.test(cleanSubText)) {
+        } else if (/(?:(?:\(|\[)\s*|[-–—:→]\s*)(?:S|Sai|False)\s*(?:\)|\])?\.?$/i.test(cleanSubText)) {
           explicitTrue = false;
           cleanSubText = cleanSubText
-            .replace(/(?:(?:\(|\[|[-–—:→]\s*)(?:S|Sai|False)(?:\)|\])?\.?)$/i, '')
+            .replace(/(?:(?:\(|\[)\s*|[-–—:→]\s*)(?:S|Sai|False)\s*(?:\)|\])?\.?$/i, '')
             .trim();
         }
 
@@ -3565,8 +3565,24 @@ export function enforceStrictFourSubItemsPart2(
 
       finalSubs = labels.map((lbl, idx) => {
         const item = expandedPool[idx];
-        const rawT = item ? item.text : '';
+        // Nhãn đáp án cuối ý ([Đúng]/[Sai], (Đ)/(S), [đúng]/[sai]...): nhận làm
+        // đáp án của ý và cắt khỏi thân câu — tuyệt đối không để lộ trong đề học sinh.
+        let rawT = item ? item.text.trim() : '';
+        let explicitTrue: boolean | null = null;
+        if (/(?:(?:\(|\[)\s*|[-–—:→]\s*)(?:Đ|Đúng|True)\s*(?:\)|\])?\.?$/i.test(rawT)) {
+          explicitTrue = true;
+          rawT = rawT
+            .replace(/(?:(?:\(|\[)\s*|[-–—:→]\s*)(?:Đ|Đúng|True)\s*(?:\)|\])?\.?$/i, '')
+            .trim();
+        } else if (/(?:(?:\(|\[)\s*|[-–—:→]\s*)(?:S|Sai|False)\s*(?:\)|\])?\.?$/i.test(rawT)) {
+          explicitTrue = false;
+          rawT = rawT
+            .replace(/(?:(?:\(|\[)\s*|[-–—:→]\s*)(?:S|Sai|False)\s*(?:\)|\])?\.?$/i, '')
+            .trim();
+        }
         const safeText = sanitizeAndEnforceNonEmptySubItemText(rawT, lbl, idx, finalStem, questionRuns);
+        const isTrue =
+          explicitTrue !== null ? explicitTrue : item ? Boolean(item.isTrue) : false;
         return {
           id: `${question.id}-sub-${lbl}-${idx}`,
           originalLabel: lbl,
@@ -3574,10 +3590,11 @@ export function enforceStrictFourSubItemsPart2(
           text: safeText,
           images: existingSubs[idx]?.images,
           inlineImages: item?.inlineImages || existingSubs[idx]?.inlineImages,
-          isUnderline: item ? Boolean(item.isUnderline) : false,
-          isRed: item ? Boolean(item.isRed) : false,
-          isTrue: item ? Boolean(item.isTrue) : false,
-          isTrueExplicit: item ? Boolean(item.isTrueExplicit) : false,
+          isUnderline: isTrue ? Boolean(item?.isUnderline || explicitTrue === true) : false,
+          isRed: isTrue ? Boolean(item?.isRed || explicitTrue === true) : false,
+          isTrue,
+          isTrueExplicit:
+            explicitTrue !== null ? true : item ? Boolean(item.isTrueExplicit) : false,
         };
       });
     }

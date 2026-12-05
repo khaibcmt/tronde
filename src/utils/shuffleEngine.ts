@@ -554,10 +554,32 @@ export async function generateShuffledVariants(
         ? fisherYatesShuffle(rawSubs)
         : rawSubs;
 
-      const relabeledSubs: SubItemPart2[] = shuffledSubs.map((sub, subIdx) => ({
-        ...sub,
-        currentLabel: labelsP2[subIdx] || 'a',
-      }));
+      // Cắt nhãn đáp án cuối ý ([Đúng]/[Sai], (Đ)/(S), [đúng]/[sai]...) khỏi thân
+      // câu khi tạo mã đề — nhãn là dấu hiệu đáp án của giáo viên, chỉ được ở
+      // bảng đáp án, tuyệt đối không lộ trong đề học sinh. Nếu nhãn còn sót
+      // (phiên đã lưu từ trước) thì nhận luôn làm đáp án của ý.
+      const relabeledSubs: SubItemPart2[] = shuffledSubs.map((sub, subIdx) => {
+        let subText = (sub.text || '').trim();
+        let labelTrue: boolean | null = null;
+        if (/(?:(?:\(|\[)\s*|[-–—:→]\s*)(?:Đ|Đúng|True)\s*(?:\)|\])?\.?$/i.test(subText)) {
+          labelTrue = true;
+          subText = subText
+            .replace(/(?:(?:\(|\[)\s*|[-–—:→]\s*)(?:Đ|Đúng|True)\s*(?:\)|\])?\.?$/i, '')
+            .trim();
+        } else if (/(?:(?:\(|\[)\s*|[-–—:→]\s*)(?:S|Sai|False)\s*(?:\)|\])?\.?$/i.test(subText)) {
+          labelTrue = false;
+          subText = subText
+            .replace(/(?:(?:\(|\[)\s*|[-–—:→]\s*)(?:S|Sai|False)\s*(?:\)|\])?\.?$/i, '')
+            .trim();
+        }
+        return {
+          ...sub,
+          text: subText || sub.text,
+          isTrue: labelTrue !== null ? labelTrue : sub.isTrue,
+          isTrueExplicit: labelTrue !== null ? true : sub.isTrueExplicit,
+          currentLabel: labelsP2[subIdx] || 'a',
+        };
+      });
 
       const displayIndex = config.resetNumberingPerPart
         ? idx + 1
