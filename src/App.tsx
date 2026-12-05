@@ -145,6 +145,34 @@ const ANSWER_BLOCKING_CODES: ReadonlySet<ValidationIssue['code']> = new Set([
 const getAnswerBlockingIssues = (qs: ExamQuestion[]): ValidationIssue[] =>
   validateExamQuestions(qs).filter((i) => ANSWER_BLOCKING_CODES.has(i.code));
 
+// ===== HIỂN THỊ Ý ĐÚNG/SAI PHẦN II (thầy dặn 16:53 ngày 05/12/2026) =====
+// Bỏ nhãn [Đúng]/[Sai] (kể cả biến thể (Đúng)/(Sai), [Đ]/[S]...) khỏi thân ý
+// khi HIỂN THỊ; ý đúng được đánh dấu bằng gạch chân + tô đỏ ký tự a/b/c/d,
+// ý sai để bình thường. Đáp án giữ nguyên từ nhãn trong file gốc — chỉ đổi
+// cách hiển thị, không đổi đáp án. Lớp này phòng cả dữ liệu phiên đã lưu từ
+// trước còn sót nhãn trong thân ý (khi giáo viên bấm nút Đúng/Sai, nhãn đã
+// được cắt khỏi text nên trạng thái isTrue vẫn là nguồn quyết định).
+const SUB_ITEM_LABEL_TRUE_RE =
+  /\s*(?:\[\s*(?:Đúng|Đ|True)\s*\]|\(\s*(?:Đúng|Đ|True)\s*\))\s*\.?\s*$/i;
+const SUB_ITEM_LABEL_FALSE_RE =
+  /\s*(?:\[\s*(?:Sai|S|False)\s*\]|\(\s*(?:Sai|S|False)\s*\))\s*\.?\s*$/i;
+
+const getSubItemDisplay = (
+  sub: SubItemPart2
+): { text: string; isTrue: boolean } => {
+  const raw = (sub.text || '').trim();
+  if (SUB_ITEM_LABEL_TRUE_RE.test(raw)) {
+    return { text: raw.replace(SUB_ITEM_LABEL_TRUE_RE, '').trim(), isTrue: true };
+  }
+  if (SUB_ITEM_LABEL_FALSE_RE.test(raw)) {
+    return {
+      text: raw.replace(SUB_ITEM_LABEL_FALSE_RE, '').trim(),
+      isTrue: false,
+    };
+  }
+  return { text: sub.text || '', isTrue: Boolean(sub.isTrue) };
+};
+
 export default function App() {
   // 1. State quản lý File & Câu hỏi gốc (Mặc định hiển thị Đề Kiểm Tra Cuối Học Kì 1 — Môn Sinh Học 12 Chuẩn Cấu Trúc 2025)
   const [fileName, setFileName] = useState<string>(
@@ -4573,7 +4601,9 @@ export default function App() {
                                 {/* PHẦN II: 4 ý a), b), c), d) Đúng / Sai đã chuẩn hóa */}
                                 {q.part === 'PART_2' && q.subItems && (
                                   <div className="space-y-1 pl-2 pt-0.5">
-                                    {q.subItems.map((sub) => (
+                                    {q.subItems.map((sub) => {
+                                      const disp = getSubItemDisplay(sub);
+                                      return (
                                       <div
                                         key={sub.id}
                                         className="flex items-start justify-between gap-3 py-0.5 px-1.5 rounded hover:bg-sky-50/60"
@@ -4582,7 +4612,7 @@ export default function App() {
                                           <strong className="font-bold">
                                             <span
                                               className={
-                                                sub.isTrue
+                                                disp.isTrue
                                                   ? 'text-red-600 underline decoration-red-600 decoration-2 underline-offset-2 font-extrabold'
                                                   : 'text-slate-950'
                                               }
@@ -4591,7 +4621,7 @@ export default function App() {
                                             </span>
                                             <span className="text-slate-950">) </span>
                                           </strong>
-                                          <ScientificContentRenderer text={sub.text} inline />
+                                          <ScientificContentRenderer text={disp.text} inline />
                                           {sub.images && sub.images.length > 0 && (
                                             <span className="ml-1 inline-flex flex-wrap items-center gap-1 align-middle">
                                               {sub.images.map((img) => (
@@ -4622,7 +4652,7 @@ export default function App() {
                                               handleToggleSubItemPart2(q.id, sub.id, true)
                                             }
                                             className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer border ${
-                                              sub.isTrue
+                                              disp.isTrue
                                                 ? 'bg-emerald-600 text-white border-emerald-700'
                                                 : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
                                             }`}
@@ -4635,7 +4665,7 @@ export default function App() {
                                               handleToggleSubItemPart2(q.id, sub.id, false)
                                             }
                                             className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer border ${
-                                              !sub.isTrue
+                                              !disp.isTrue
                                                 ? 'bg-rose-600 text-white border-rose-700'
                                                 : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
                                             }`}
@@ -4644,7 +4674,8 @@ export default function App() {
                                           </button>
                                         </div>
                                       </div>
-                                    ))}
+                                      );
+                                    })}
                                   </div>
                                 )}
 
@@ -5480,12 +5511,14 @@ export default function App() {
 
                             {origQ.part === 'PART_2' && origQ.subItems && (
                               <div className="space-y-1 pt-1 text-sm text-slate-900">
-                                {origQ.subItems.map((s) => (
+                                {origQ.subItems.map((s) => {
+                                  const disp = getSubItemDisplay(s);
+                                  return (
                                   <div key={s.id} className="text-left">
                                     <strong className="font-bold">
                                       <span
                                         className={
-                                          s.isTrue
+                                          disp.isTrue
                                             ? 'text-red-600 underline decoration-red-600 decoration-2 underline-offset-2 font-extrabold'
                                             : 'text-slate-950'
                                         }
@@ -5494,7 +5527,7 @@ export default function App() {
                                       </span>
                                       <span className="text-slate-950">) </span>
                                     </strong>
-                                    <ScientificContentRenderer text={s.text} inline />{' '}
+                                    <ScientificContentRenderer text={disp.text} inline />{' '}
                                     {s.images && s.images.length > 0 && (
                                       <span className="ml-1 inline-flex flex-wrap items-center gap-1 align-middle">
                                         {s.images.map((img) => (
@@ -5507,11 +5540,9 @@ export default function App() {
                                         ))}
                                       </span>
                                     )}
-                                    <span className={s.isTrue ? 'text-emerald-700 font-bold' : 'text-slate-600 font-semibold'}>
-                                      ({s.isTrue ? 'Đúng' : 'Sai'})
-                                    </span>
                                   </div>
-                                ))}
+                                  );
+                                })}
                               </div>
                             )}
 
@@ -5575,12 +5606,14 @@ export default function App() {
 
                             {cq.part === 'PART_2' && cq.subItems && (
                               <div className="space-y-1 pt-1 text-sm text-slate-900">
-                                {cq.subItems.map((s) => (
+                                {cq.subItems.map((s) => {
+                                  const disp = getSubItemDisplay(s);
+                                  return (
                                   <div key={s.id} className="text-left">
                                     <strong className="font-bold">
                                       <span
                                         className={
-                                          s.isTrue
+                                          disp.isTrue
                                             ? 'text-red-600 underline decoration-red-600 decoration-2 underline-offset-2 font-extrabold'
                                             : 'text-slate-950'
                                         }
@@ -5589,7 +5622,7 @@ export default function App() {
                                       </span>
                                       <span className="text-slate-950">) </span>
                                     </strong>
-                                    <ScientificContentRenderer text={s.text} inline />{' '}
+                                    <ScientificContentRenderer text={disp.text} inline />{' '}
                                     {s.images && s.images.length > 0 && (
                                       <span className="ml-1 inline-flex flex-wrap items-center gap-1 align-middle">
                                         {s.images.map((img) => (
@@ -5602,11 +5635,9 @@ export default function App() {
                                         ))}
                                       </span>
                                     )}
-                                    <span className={s.isTrue ? 'text-emerald-700 font-bold' : 'text-slate-600 font-semibold'}>
-                                      ({s.isTrue ? 'Đúng' : 'Sai'})
-                                    </span>
                                   </div>
-                                ))}
+                                  );
+                                })}
                               </div>
                             )}
 
@@ -6735,7 +6766,7 @@ export default function App() {
                                               {s.currentLabel}){' '}
                                             </strong>
                                             <ScientificContentRenderer
-                                              text={s.text}
+                                              text={getSubItemDisplay(s).text}
                                               inline
                                               isCorrect={false}
                                               isUnderline={false}
