@@ -4067,7 +4067,12 @@ function isPartHeaderAnchorLine(text: string): boolean {
   if (m) {
     const rest = (m[1] || '').trim();
     if (!rest) return true;
-    return /(?:trắc\s*nghiệm|đúng|sai|trả\s*lời|tự\s*luận|câu\s+hỏi|điểm)/i.test(rest);
+    // Bổ sung 05/12/2026: tiêu đề Phần I kiểu "Phần I. Nhiều lựa chọn" (đề
+    // SH11-CKI) trước đây không khớp từ khoá nào nên bị loại khỏi mốc neo,
+    // khiến bộ cắt vùng đề nhảy sang Phần II và nuốt mất toàn bộ Phần I.
+    return /(?:trắc\s*nghiệm|đúng|sai|trả\s*lời|tự\s*luận|câu\s+hỏi|điểm|lựa\s*chọn|phương\s*án|khách\s*quan|mệnh\s*đề|đáp\s*số|điền)/i.test(
+      rest
+    );
   }
   return true;
 }
@@ -4723,13 +4728,36 @@ export function buildQuestionsFromParsedParagraphs(
   // nguyên toàn bộ danh sách đoạn (đề tự do không có tiêu đề phần).
   let workingParagraphs = paragraphs;
   let regionCutApplied = false;
+  // Chống mất nguyên một phần (05/12/2026): ghi nhớ tiêu đề PHẦN đầu tiên
+  // (kể cả khi chưa đủ tin cậy làm mốc neo, vd "Phần I. Nhiều lựa chọn").
+  // Nếu giữa tiêu đề đó và mốc neo đã xuất hiện câu hỏi thật thì cắt từ
+  // tiêu đề sớm hơn — tuyệt đối không để bộ cắt vùng đề nuốt mất cả một
+  // phần chỉ vì cách ghi tiêu đề lạ.
+  const looksLikeQuestionStartPara = (txt: string): boolean => {
+    const t = normalizeVietnameseExamText(txt || '').trim();
+    if (!t || isExamInstructionLine(t)) return false;
+    return /^(?:[*#•+\-–—\s]|\[[^\]]{1,15}\]|\([^)]{1,15}\))*(?:Câu(?:\s+hỏi|\s+số)?|Bài(?:\s+tập)?|Question|Cau)\s*\d+/i.test(
+      t
+    );
+  };
+  let firstPartHeaderIdx = -1;
   for (let i = 0; i < paragraphs.length; i++) {
     const probe = stripAccidentalQuestionPrefixFromSectionHeader(
       normalizeVietnameseExamText(paragraphs[i].fullText)
     );
+    if (firstPartHeaderIdx < 0 && detectPartHeaderType(probe)) {
+      firstPartHeaderIdx = i;
+    }
     if (isPartHeaderAnchorLine(probe)) {
-      if (i > 0) {
-        workingParagraphs = paragraphs.slice(i);
+      let cutIdx = i;
+      if (firstPartHeaderIdx >= 0 && firstPartHeaderIdx < i) {
+        const hasQuestionBetween = paragraphs
+          .slice(firstPartHeaderIdx + 1, i)
+          .some((p) => looksLikeQuestionStartPara(p.fullText));
+        if (hasQuestionBetween) cutIdx = firstPartHeaderIdx;
+      }
+      if (cutIdx > 0) {
+        workingParagraphs = paragraphs.slice(cutIdx);
         regionCutApplied = true;
       }
       break;
