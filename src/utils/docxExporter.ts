@@ -2540,9 +2540,11 @@ function buildQuestionsBodyXml(
           .replace(/[\[(]\s*(?:Đ|S)\s*[\])]\s*\.?$/i, '')
           .trim();
         const isMarkedTrue = highlightCorrectAnswers && sub.isTrue;
-        const displaySubText = highlightCorrectAnswers
-          ? `${cleanSubText} [${sub.isTrue ? 'Đúng' : 'Sai'}]`
-          : cleanSubText;
+        // Đề gốc/bản giáo viên: KHÔNG in nhãn [Đúng]/[Sai] sau mỗi ý nữa
+        // (thầy chốt 17:44 ngày 05/12/2026) — ý đúng được đánh dấu bằng
+        // gạch chân + tô đỏ ký tự a/b/c/d (highlightOnlyFirstCharOfPrefix),
+        // ý sai để bình thường. Đáp án giữ nguyên từ nhãn file gốc.
+        const displaySubText = cleanSubText;
 
         const subInline = buildInlineRunsForOwner(
           cleanSubText,
