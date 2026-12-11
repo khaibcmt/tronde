@@ -68,7 +68,7 @@
     <div class="topbar">
       <div>
         <h1>📚 Kho Đề Gốc Tronde — Theo Mã Máy</h1>
-        <p class="sub">Trang quản trị — chỉ dành cho Thầy Khải. Mỗi đề gốc giáo viên đã trộn được lưu tự động vào đây, chia theo mã máy.</p>
+        <p class="sub">Chỉ dành cho Admin Thầy Khải.</p>
       </div>
       <button id="logoutBtn" type="button" class="logout-btn" hidden>🔒 Thoát Admin</button>
     </div>
@@ -77,8 +77,7 @@
   <!-- MAN HINH KHOA 2 LOP (chi thay moi vao) -->
   <section id="lockSection">
     <div class="lock-wrap">
-      <h2>🔑 Kho Đề Gốc — Chỉ dành cho Thầy Khải</h2>
-      <p>Trang này chỉ thầy mới vào được. Mở khoá bằng <b>2 lớp mật khẩu giống app Tronde</b>: mã chủ (lớp 1) rồi mã Admin của thầy (lớp 2). Chưa mở khoá thì không tải bất kỳ dữ liệu nào.</p>
+      <h2>🔑 Kho Đề Gốc — Chỉ dành cho Admin Thầy Khải</h2>
       <div id="lockStep1">
         <label for="lockMaster">Bước 1/2 — Mã chủ (KEY) dùng chung các trang của thầy</label>
         <input id="lockMaster" type="password" autocomplete="off" placeholder="Nhập mã chủ...">
@@ -129,7 +128,6 @@
     </div>
   </section>
 
-  <footer>Dữ liệu đọc trực tiếp từ Firebase (project edumaster-online) — mục tronde_sync.</footer>
 </div>
 
 <script>
