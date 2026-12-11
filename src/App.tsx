@@ -94,6 +94,7 @@ import {
   formatPedagogicalSubject,
   getPhieuQMInfoBySubject,
   renderAnswerSheetAssetToDataUrl,
+  resolvePhieuAssetUrl,
   resolvePhieuQMInfoForConfig,
   triggerBrowserDownload,
 } from './utils/docxExporter';
@@ -263,10 +264,15 @@ export default function App() {
   const [resolvedPhieuPreviewUrl, setResolvedPhieuPreviewUrl] = useState<string>(
     () => activePhieuQMInfo.publicUrl
   );
+  // Lỗi tải mẫu phiếu đang chọn (xem trước): hiện rõ thay vì hiện nhầm phiếu khác.
+  const [phieuPreviewError, setPhieuPreviewError] = useState<string | null>(null);
   const [galleryPdfPreviews, setGalleryPdfPreviews] = useState<Record<string, string>>({});
+  // Mẫu phiếu nào trong kho tải/xem trước thất bại -> ghi rõ lỗi, không hiện phiếu khác thế chỗ.
+  const [galleryPhieuFailed, setGalleryPhieuFailed] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let cancelled = false;
+    setPhieuPreviewError(null);
     if (activePhieuQMInfo.publicUrl.startsWith('data:image/')) {
       setResolvedPhieuPreviewUrl(activePhieuQMInfo.publicUrl);
       return;
@@ -274,11 +280,19 @@ export default function App() {
     renderAnswerSheetAssetToDataUrl(
       activePhieuQMInfo.publicUrl,
       activePhieuQMInfo.isPdfSource
-    ).then((url) => {
-      if (!cancelled && url) {
-        setResolvedPhieuPreviewUrl(url);
-      }
-    });
+    )
+      .then((url) => {
+        if (!cancelled && url) {
+          setResolvedPhieuPreviewUrl(url);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setPhieuPreviewError(
+            err instanceof Error ? err.message : 'Không tải được mẫu phiếu trả lời đang chọn.'
+          );
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -289,14 +303,24 @@ export default function App() {
     let cancelled = false;
     ALL_PHIEU_QM_2025_TEMPLATES.forEach((tpl) => {
       if (tpl.isPdfSource && !galleryPdfPreviews[tpl.groupCode]) {
-        renderAnswerSheetAssetToDataUrl(tpl.publicUrl, true).then((dataUrl) => {
-          if (!cancelled && dataUrl) {
-            setGalleryPdfPreviews((prev) => ({
-              ...prev,
-              [tpl.groupCode]: dataUrl,
-            }));
-          }
-        });
+        renderAnswerSheetAssetToDataUrl(tpl.publicUrl, true)
+          .then((dataUrl) => {
+            if (!cancelled && dataUrl) {
+              setGalleryPdfPreviews((prev) => ({
+                ...prev,
+                [tpl.groupCode]: dataUrl,
+              }));
+            }
+          })
+          .catch((err) => {
+            if (!cancelled) {
+              setGalleryPhieuFailed((prev) => ({
+                ...prev,
+                [tpl.groupCode]:
+                  err instanceof Error ? err.message : 'Không tải được mẫu phiếu này.',
+              }));
+            }
+          });
       }
     });
     return () => {
@@ -2091,6 +2115,11 @@ export default function App() {
         buildStandardExportFileName(config, 'docx', 'Đề gốc')
       );
       await executePostDownloadZeroTracePurge('Đề Gốc Đối Chiếu (Giữ Nguyên Gạch Chân & Tô Đỏ Đáp Án Đúng)');
+    } catch (err) {
+      setStatusBanner({
+        type: 'ERROR',
+        text: `KHÔNG XUẤT ĐƯỢC ĐỀ GỐC: ${err instanceof Error ? err.message : 'Lỗi không rõ'}`,
+      });
     } finally {
       setIsProcessing(false);
     }
@@ -2106,6 +2135,11 @@ export default function App() {
         buildStandardExportFileName(config, 'docx', 'Đề gốc')
       );
       await executePostDownloadZeroTracePurge('Đề Gốc Chuẩn Equation OMML (.docx)');
+    } catch (err) {
+      setStatusBanner({
+        type: 'ERROR',
+        text: `KHÔNG XUẤT ĐƯỢC ĐỀ GỐC: ${err instanceof Error ? err.message : 'Lỗi không rõ'}`,
+      });
     } finally {
       setIsProcessing(false);
     }
@@ -2123,6 +2157,11 @@ export default function App() {
       await executePostDownloadZeroTracePurge(
         `Bảng Đáp Án Ma Trận ${shuffledVariants.length} Mã Đề (.docx)`
       );
+    } catch (err) {
+      setStatusBanner({
+        type: 'ERROR',
+        text: `KHÔNG XUẤT ĐƯỢC BẢNG ĐÁP ÁN: ${err instanceof Error ? err.message : 'Lỗi không rõ'}`,
+      });
     } finally {
       setIsProcessing(false);
     }
@@ -2238,6 +2277,11 @@ export default function App() {
         `Trọn Bộ ${targetVariants.length} Đề Thi (1. Thư mục đề & 2. Thư mục đáp án) — ${buildStandardExportFileName(config, 'zip')}`,
         true
       );
+    } catch (err) {
+      setStatusBanner({
+        type: 'ERROR',
+        text: `KHÔNG XUẤT ĐƯỢC BỘ ĐỀ: ${err instanceof Error ? err.message : 'Lỗi không rõ'}`,
+      });
     } finally {
       setIsProcessing(false);
     }
@@ -2255,6 +2299,11 @@ export default function App() {
       await executePostDownloadZeroTracePurge(
         `Bộ 4 Mã QR Chấm Thi (${shuffledVariants.length} mã đề) + 4 File Excel (.zip)`
       );
+    } catch (err) {
+      setStatusBanner({
+        type: 'ERROR',
+        text: `KHÔNG XUẤT ĐƯỢC BỘ MÃ QR: ${err instanceof Error ? err.message : 'Lỗi không rõ'}`,
+      });
     } finally {
       setIsProcessing(false);
     }
@@ -2269,6 +2318,11 @@ export default function App() {
         buildStandardExportFileName(config, 'docx', `Đề ${variant.examCode}`)
       );
       await executePostDownloadZeroTracePurge(`Đề ${variant.examCode} (.docx)`);
+    } catch (err) {
+      setStatusBanner({
+        type: 'ERROR',
+        text: `KHÔNG XUẤT ĐƯỢC ĐỀ ${variant.examCode}: ${err instanceof Error ? err.message : 'Lỗi không rõ'}`,
+      });
     } finally {
       setIsProcessing(false);
     }
@@ -3860,7 +3914,12 @@ export default function App() {
                         {activePhieuQMInfo.sizeLabel || '16.5×8.2cm'}
                       </span>
                     </div>
-                    {config.embedPhieuQM2025 !== false && resolvedPhieuPreviewUrl && (
+                    {config.embedPhieuQM2025 !== false && phieuPreviewError && (
+                      <div className="rounded-lg border-2 border-rose-400 bg-rose-50 p-2 text-[11px] font-bold text-rose-800">
+                        ⚠ {phieuPreviewError} — Đề sẽ KHÔNG xuất nhầm phiếu khác. Chọn lại mẫu khác hoặc kiểm tra lại file mẫu rồi chọn lại.
+                      </div>
+                    )}
+                    {config.embedPhieuQM2025 !== false && !phieuPreviewError && resolvedPhieuPreviewUrl && (
                       <div
                         className="relative group cursor-pointer rounded-lg overflow-hidden border border-slate-200 bg-slate-50 flex items-center justify-center max-h-28"
                         onClick={() =>
@@ -7145,8 +7204,11 @@ export default function App() {
                   tpl.standardFileName === activePhieuQMInfo.standardFileName &&
                   config.selectedPhieuQMCode !== 'CUSTOM';
                 const previewSrc = tpl.isPdfSource
-                  ? galleryPdfPreviews[tpl.groupCode] || tpl.fallbackUrl
-                  : tpl.publicUrl;
+                  ? galleryPdfPreviews[tpl.groupCode] || ''
+                  : tpl.publicUrl.startsWith('data:')
+                    ? tpl.publicUrl
+                    : resolvePhieuAssetUrl(tpl.publicUrl);
+                const failedMsg = galleryPhieuFailed[tpl.groupCode];
                 return (
                   <div
                     key={`card-${tpl.groupCode}`}
@@ -7188,23 +7250,33 @@ export default function App() {
                         {isCurrent ? '✓ Đang Chọn' : 'Chọn Dùng Phiếu Này'}
                       </button>
                     </div>
-                    <img
-                      src={previewSrc}
-                      onError={(e) => {
-                        const target = e.currentTarget;
-                        if (target.src !== tpl.fallbackUrl) {
-                          target.src = tpl.fallbackUrl;
+                    {failedMsg ? (
+                      <div className="w-full rounded-xl border-2 border-rose-400 bg-rose-50 p-3 text-[11px] font-bold text-rose-800">
+                        ⚠ {failedMsg} — Không hiện phiếu khác thế chỗ.
+                      </div>
+                    ) : previewSrc ? (
+                      <img
+                        src={previewSrc}
+                        onError={() => {
+                          setGalleryPhieuFailed((prev) => ({
+                            ...prev,
+                            [tpl.groupCode]: `Không tải được ảnh xem trước của mẫu "${tpl.groupName}". Kiểm tra lại file mẫu trên kho.`,
+                          }));
+                        }}
+                        alt={tpl.groupName}
+                        className="w-full max-h-64 object-contain rounded-xl border border-slate-300 bg-white cursor-pointer hover:shadow-md"
+                        onClick={() =>
+                          setPreviewModalImage({
+                            src: previewSrc,
+                            caption: `${tpl.groupName} (${tpl.standardFileName}) — ${tpl.structureDesc}`,
+                          })
                         }
-                      }}
-                      alt={tpl.groupName}
-                      className="w-full max-h-64 object-contain rounded-xl border border-slate-300 bg-white cursor-pointer hover:shadow-md"
-                      onClick={() =>
-                        setPreviewModalImage({
-                          src: previewSrc,
-                          caption: `${tpl.groupName} (${tpl.standardFileName}) — ${tpl.structureDesc}`,
-                        })
-                      }
-                    />
+                      />
+                    ) : (
+                      <div className="w-full rounded-xl border border-slate-300 bg-white p-4 text-center text-[11px] font-bold text-slate-500">
+                        Đang tải xem trước…
+                      </div>
+                    )}
                   </div>
                 );
               })}
