@@ -1,5 +1,26 @@
 import JSZip from 'jszip';
 import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+
+// Cấu hình worker cho pdfjs-dist (bản modern) để render trang 1 của mẫu
+// phiếu PDF. Dùng worker đóng gói sẵn trong bundle (không phụ thuộc CDN
+// unpkg như bản legacy bên pdfParser) để chạy được cả khi mạng ngoài
+// chập chờn. Không có worker này, pdfjs báo "No GlobalWorkerOptions
+// .workerSrc specified" và mọi mẫu phiếu PDF đều tải thất bại.
+try {
+  const pdfOpts = pdfjsLib as unknown as {
+    GlobalWorkerOptions?: { workerSrc?: string };
+  };
+  if (
+    typeof window !== 'undefined' &&
+    pdfOpts.GlobalWorkerOptions &&
+    !pdfOpts.GlobalWorkerOptions.workerSrc
+  ) {
+    pdfOpts.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+  }
+} catch {
+  // Bỏ qua nếu môi trường không cho phép gán worker; lỗi sẽ được báo rõ khi render.
+}
 import {
   ExamImageAttachment,
   ExamQuestion,
@@ -300,25 +321,67 @@ export const ALL_PHIEU_QM_2025_TEMPLATES: PhieuQM2025Info[] = [
 const phieuDataUrlCache = new Map<string, string>();
 
 /**
- * Chuyển đổi file/URL phiếu trả lời (.pdf hoặc .jpg/.png) sang Base64 PNG/JPEG DataURL sắc nét
+ * Phân giải đường dẫn file mẫu phiếu về URL đúng vị trí thật của app.
+ * - data:/blob:/http(s): giữ nguyên (phiếu mặc định nhúng base64, phiếu
+ *   giáo viên tải lên, URL ngoài).
+ * - Đường dẫn '/assets/...' (tuyệt đối từ gốc domain) hoặc 'assets/...'
+ *   được phân giải tương đối theo thư mục chứa app — vì app build với
+ *   vite base './' và chạy dưới thư mục con /tronde/ trên GitHub Pages,
+ *   KHÔNG ở gốc domain: '/assets/...' sẽ trỏ nhầm về
+ *   https://khaibcmt.github.io/assets/... (404) thay vì
+ *   https://khaibcmt.github.io/tronde/assets/...
+ */
+export function resolvePhieuAssetUrl(url: string): string {
+  if (!url) return url;
+  if (/^(data|blob|https?):/i.test(url)) return url;
+  const clean = url.replace(/^\/+/, '');
+  if (typeof window !== 'undefined' && window.location?.href) {
+    const base = window.location.href.split('#')[0].split('?')[0];
+    const dir = base.endsWith('/')
+      ? base
+      : base.slice(0, base.lastIndexOf('/') + 1);
+    try {
+      return new URL(clean, dir).toString();
+    } catch {
+      return clean;
+    }
+  }
+  return clean;
+}
+
+/**
+ * Chuyển đổi file/URL phiếu trả lời (.pdf hoặc .jpg/.png) sang Base64 PNG/JPEG DataURL sắc nét.
+ * LỖI LÀ NÉM LỖI RÕ RÀNG, KHÔNG tự thế phiếu mặc định vào: phiếu sai cấu
+ * trúc thì chấm sai cả bài — giáo viên phải biết mẫu nào lỗi để sửa,
+ * tuyệt đối không xuất nhầm phiếu khác.
  */
 export async function renderAnswerSheetAssetToDataUrl(
   sourceUrlOrDataUrl: string,
   isPdf?: boolean
 ): Promise<string> {
-  if (!sourceUrlOrDataUrl) return PHIEU_KHTN_BASE64;
+  if (!sourceUrlOrDataUrl) {
+    throw new Error(
+      'Không tải được mẫu phiếu trả lời: chưa chọn mẫu phiếu nào.'
+    );
+  }
   if (sourceUrlOrDataUrl.startsWith('data:image/')) {
     return sourceUrlOrDataUrl;
   }
-  if (phieuDataUrlCache.has(sourceUrlOrDataUrl)) {
-    return phieuDataUrlCache.get(sourceUrlOrDataUrl)!;
+  const resolvedUrl = resolvePhieuAssetUrl(sourceUrlOrDataUrl);
+  if (phieuDataUrlCache.has(resolvedUrl)) {
+    return phieuDataUrlCache.get(resolvedUrl)!;
   }
 
   try {
-    const resp = await fetch(sourceUrlOrDataUrl);
+    const resp = await fetch(resolvedUrl);
+    if (!resp.ok) {
+      throw new Error(
+        `Không tải được mẫu phiếu trả lời (${sourceUrlOrDataUrl}): máy chủ trả HTTP ${resp.status}. Kiểm tra lại file mẫu trên kho rồi chọn lại.`
+      );
+    }
     const arrayBuffer = await resp.arrayBuffer();
 
-    if (isPdf || /\.pdf($|\?)/i.test(sourceUrlOrDataUrl)) {
+    if (isPdf || /\.pdf($|\?)/i.test(resolvedUrl)) {
       const loadingTask = pdfjsLib.getDocument({
         data: new Uint8Array(arrayBuffer),
         useSystemFonts: true,
@@ -330,18 +393,21 @@ export async function renderAnswerSheetAssetToDataUrl(
       canvas.width = Math.round(viewport.width);
       canvas.height = Math.round(viewport.height);
       const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        await page.render({
-          canvasContext: ctx,
-          viewport,
-          canvas,
-        }).promise;
-        const pngDataUrl = canvas.toDataURL('image/png', 1.0);
-        phieuDataUrlCache.set(sourceUrlOrDataUrl, pngDataUrl);
-        return pngDataUrl;
+      if (!ctx) {
+        throw new Error(
+          `Không vẽ được mẫu phiếu trả lời (${sourceUrlOrDataUrl}): trình duyệt không hỗ trợ canvas 2D.`
+        );
       }
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({
+        canvasContext: ctx,
+        viewport,
+        canvas,
+      }).promise;
+      const pngDataUrl = canvas.toDataURL('image/png', 1.0);
+      phieuDataUrlCache.set(resolvedUrl, pngDataUrl);
+      return pngDataUrl;
     } else {
       const uint8 = new Uint8Array(arrayBuffer);
       let binary = '';
@@ -349,18 +415,25 @@ export async function renderAnswerSheetAssetToDataUrl(
       for (let i = 0; i < uint8.length; i += chunkSize) {
         binary += String.fromCharCode(...uint8.subarray(i, i + chunkSize));
       }
-      const mime = /\.png($|\?)/i.test(sourceUrlOrDataUrl)
+      const mime = /\.png($|\?)/i.test(resolvedUrl)
         ? 'image/png'
         : 'image/jpeg';
       const dataUrl = `data:${mime};base64,${btoa(binary)}`;
-      phieuDataUrlCache.set(sourceUrlOrDataUrl, dataUrl);
+      phieuDataUrlCache.set(resolvedUrl, dataUrl);
       return dataUrl;
     }
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('Không tải được mẫu phiếu')) {
+      throw err;
+    }
+    if (err instanceof Error && err.message.startsWith('Không vẽ được mẫu phiếu')) {
+      throw err;
+    }
     console.warn('Không thể nạp phiếu trả lời từ đường dẫn:', sourceUrlOrDataUrl, err);
+    throw new Error(
+      `Không tải được mẫu phiếu trả lời (${sourceUrlOrDataUrl}): ${err instanceof Error ? err.message : 'lỗi không rõ'}. Kiểm tra lại file mẫu trên kho rồi chọn lại.`
+    );
   }
-
-  return PHIEU_KHTN_BASE64;
 }
 
 /**
@@ -445,12 +518,14 @@ export function resolvePhieuQMInfoForConfig(config: ShuffleConfig): PhieuQM2025I
 }
 
 /**
- * Nạp Base64 DataURL của ảnh phiếu QM 2025 theo môn học hoặc theo phiếu giáo viên đã chọn
+ * Nạp Base64 DataURL của ảnh phiếu QM 2025 theo môn học hoặc theo phiếu giáo viên đã chọn.
+ * Lỗi tải/render mẫu đã chọn thì NÉM LỖI (không thế phiếu mặc định) để
+ * khâu xuất đề báo rõ cho giáo viên, không xuất nhầm phiếu sai cấu trúc.
  */
 export async function loadPhieuQMDataUrlBySubject(
   subjectName: string,
   config?: ShuffleConfig
-): Promise<{ info: PhieuQM2025Info; dataUrl: string | null }> {
+): Promise<{ info: PhieuQM2025Info; dataUrl: string }> {
   const info = config
     ? resolvePhieuQMInfoForConfig(config)
     : getPhieuQMInfoBySubject(subjectName);
@@ -3043,15 +3118,13 @@ export async function exportCleanedMasterDocx(
       config.subjectName,
       config
     );
-    if (dataUrl) {
-      const relId = 'rIdPhieuQM2025';
-      imagesToEmbed.push({
-        relId,
-        dataUrl,
-        fileName: info.standardFileName,
-      });
-      phieuQmDrawingXml = buildPhieuQM2025DrawingXml(relId, info);
-    }
+    const relId = 'rIdPhieuQM2025';
+    imagesToEmbed.push({
+      relId,
+      dataUrl,
+      fileName: info.standardFileName,
+    });
+    phieuQmDrawingXml = buildPhieuQM2025DrawingXml(relId, info);
   }
 
   const headerXml = buildExamNationalHeaderTableXml(
@@ -3133,15 +3206,13 @@ export async function exportSingleVariantDocx(
       config.subjectName,
       config
     );
-    if (dataUrl) {
-      const relId = 'rIdPhieuQM2025';
-      imagesToEmbed.push({
-        relId,
-        dataUrl,
-        fileName: info.standardFileName,
-      });
-      phieuQmDrawingXml = buildPhieuQM2025DrawingXml(relId, info);
-    }
+    const relId = 'rIdPhieuQM2025';
+    imagesToEmbed.push({
+      relId,
+      dataUrl,
+      fileName: info.standardFileName,
+    });
+    phieuQmDrawingXml = buildPhieuQM2025DrawingXml(relId, info);
   }
 
   const headerXml = buildExamNationalHeaderTableXml(
