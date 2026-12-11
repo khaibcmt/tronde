@@ -28,6 +28,7 @@
     padding:14px;cursor:pointer;text-align:left;width:100%}
   .device-card:hover{border-color:var(--accent)}
   .device-id{font-weight:700;font-size:16px;word-break:break-all}
+  .device-name{color:var(--accent);font-weight:600;font-size:14px;margin-top:4px;word-break:break-word}
   .device-meta{color:var(--muted);font-size:13px;margin-top:6px;line-height:1.5}
   .device-meta b{color:var(--accent)}
   .status{padding:14px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);
@@ -59,7 +60,7 @@
   <!-- DANH SÁCH MÃ MÁY -->
   <section id="devicesSection">
     <div class="bar">
-      <input id="deviceSearch" type="search" placeholder="Tìm mã máy...">
+      <input id="deviceSearch" type="search" placeholder="Tìm mã máy, tên giáo viên...">
       <button id="reloadDevicesBtn" type="button">↻ Tải lại</button>
     </div>
     <div id="deviceStatus" class="status">Đang tải danh sách mã máy...</div>
@@ -195,6 +196,7 @@
           devices.sort(function(a,b){ return b.newestTime - a.newestTime; });
           deviceStatus.hidden = true;
           renderDevices();
+          loadDeviceNames();
         });
       })
       .catch(function(){
@@ -205,10 +207,33 @@
   }
   window.__reloadDevices = loadDevices;
 
+  // Ten giao vien lay tu ban ghi moi nhat cua moi may (truong "n" trong de goc).
+  // Nap nen sau khi hien danh sach: may nao chua co ten thi van chi hien ma may.
+  function loadDeviceNames(){
+    devices.forEach(function(d){
+      fetchJson(RTDB + "/" + ROOT + "/" + encodeURIComponent(d.id) + ".json?orderBy=%22%24key%22&limitToLast=1")
+        .then(function(node){
+          var name = "";
+          if(node){
+            var keys = Object.keys(node);
+            if(keys.length && node[keys[0]]) name = node[keys[0]].n || "";
+          }
+          if(name && d.name !== name){ d.name = name; renderDevices(); }
+        })
+        .catch(function(){ /* giu nguyen ma may khi khong doc duoc ten */ });
+    });
+  }
+  function deviceName(id){
+    for(var i=0;i<devices.length;i++){ if(devices[i].id === id) return devices[i].name || ""; }
+    return "";
+  }
+
   function renderDevices(){
     var q = (deviceSearch.value || "").trim().toLowerCase();
     var shown = devices.filter(function(d){
-      return !q || d.id.toLowerCase().indexOf(q) >= 0;
+      if(!q) return true;
+      var hay = (d.id + " " + (d.name || "")).toLowerCase();
+      return hay.indexOf(q) >= 0;
     });
     if(!shown.length){
       deviceList.innerHTML = "";
@@ -221,8 +246,9 @@
     deviceList.innerHTML = shown.map(function(d){
       var countTxt = (d.count == null) ? "chưa đếm được" : ("<b>" + d.count + "</b> đề gốc");
       var timeTxt = d.newestTime ? ("Đề mới nhất: " + fmtTime(d.newestTime)) : "";
+      var nameHtml = d.name ? ("<div class='device-name'>👤 " + esc(d.name) + "</div>") : "";
       return "<button type='button' class='device-card' data-device='" + esc(d.id) + "'>" +
-        "<div class='device-id'>🖥️ " + esc(d.id) + "</div>" +
+        "<div class='device-id'>🖥️ " + esc(d.id) + "</div>" + nameHtml +
         "<div class='device-meta'>" + countTxt + (timeTxt ? "<br>" + esc(timeTxt) : "") + "</div>" +
         "</button>";
     }).join("");
@@ -236,7 +262,8 @@
     currentDevice = id;
     devicesSection.hidden = true;
     recordsSection.hidden = false;
-    deviceTitle.textContent = "🖥️ Mã máy: " + id;
+    var nm = deviceName(id);
+    deviceTitle.textContent = "🖥️ Mã máy: " + id + (nm ? " — " + nm : "");
     recordCount.textContent = "";
     recordSearch.value = "";
     recordBody.innerHTML = "";
