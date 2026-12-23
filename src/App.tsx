@@ -7374,6 +7374,7 @@ export default function App() {
             <span className="text-xs sm:text-sm font-black tracking-tight animate-edumix-gradient">
               EduMix 2025
             </span>
+            <span className="text-[10px] font-bold text-slate-300">Bản V1.1 · 10:13</span>
           </div>
 
           {/* Cụm Giữa: Toàn bộ thông tin tác giả & lời cảm ơn nằm gọn trên cùng 1 hàng */}
