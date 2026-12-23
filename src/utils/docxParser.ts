@@ -53,6 +53,7 @@ interface ParsedParagraph {
   hasRed: boolean;
   hasFormula: boolean;
   isAutoNumbered: boolean;
+  numberingLevel?: number;
   images: ExamImageAttachment[];
   attachedTable?: ExamStemTable;
   rawFormulaXml?: string;
@@ -1255,6 +1256,8 @@ interface DocxNumberingContext {
   stylesMap: Map<string, DocxStyleInfo>;
   numToAbstractMap: Map<string, string>;
   abstractLevelsMap: Map<string, Map<string, DocxNumberingLevel>>;
+  // w:num/w:lvlOverride/w:startOverride: số bắt đầu riêng của từng danh sách
+  numStartOverrideMap: Map<string, number>;
 }
 
 function getLocalTagName(el: Element): string {
@@ -1278,6 +1281,8 @@ async function loadDocxNumberingContext(zip: JSZip): Promise<DocxNumberingContex
   const stylesMap = new Map<string, DocxStyleInfo>();
   const numToAbstractMap = new Map<string, string>();
   const abstractLevelsMap = new Map<string, Map<string, DocxNumberingLevel>>();
+  const numStartOverrideMap = new Map<string, number>();
+  const styleBasedOnMap = new Map<string, string>();
   const parser = new DOMParser();
 
   try {
@@ -1303,7 +1308,10 @@ async function loadDocxNumberingContext(zip: JSZip): Promise<DocxNumberingContex
         for (let j = 0; j < children.length; j++) {
           const ch = children[j];
           const tName = getLocalTagName(ch);
-          if (tName === 'numid') {
+          if (tName === 'basedon') {
+            const baseId = getXmlAttr(ch, 'val');
+            if (baseId) styleBasedOnMap.set(styleId, baseId);
+          } else if (tName === 'numid') {
             numId = getXmlAttr(ch, 'val');
           } else if (tName === 'ilvl') {
             ilvl = getXmlAttr(ch, 'val');
@@ -1386,9 +1394,13 @@ async function loadDocxNumberingContext(zip: JSZip): Promise<DocxNumberingContex
           if (!numId) continue;
           const subEls = el.getElementsByTagName('*');
           for (let j = 0; j < subEls.length; j++) {
-            if (getLocalTagName(subEls[j]) === 'abstractnumid') {
+            const sTag = getLocalTagName(subEls[j]);
+            if (sTag === 'abstractnumid') {
               const absId = getXmlAttr(subEls[j], 'val');
               if (absId) numToAbstractMap.set(numId, absId);
+            } else if (sTag === 'startoverride') {
+              const startVal = parseInt(getXmlAttr(subEls[j], 'val') || '', 10);
+              if (!isNaN(startVal)) numStartOverrideMap.set(numId, startVal);
             }
           }
         }
@@ -1398,7 +1410,25 @@ async function loadDocxNumberingContext(zip: JSZip): Promise<DocxNumberingContex
     // Bỏ qua nếu numbering.xml lỗi
   }
 
-  return { stylesMap, numToAbstractMap, abstractLevelsMap };
+  // Style danh sách kế thừa numPr qua basedOn (vd style tự tạo dựa trên
+  // "List Number"): style con không có numId riêng thì lấy của style cha.
+  for (const [styleId, info] of stylesMap) {
+    if (info.numId) continue;
+    let baseId = styleBasedOnMap.get(styleId);
+    const seen = new Set<string>([styleId]);
+    while (baseId && !seen.has(baseId)) {
+      seen.add(baseId);
+      const baseInfo = stylesMap.get(baseId);
+      if (baseInfo?.numId) {
+        info.numId = baseInfo.numId;
+        info.ilvl = info.ilvl || baseInfo.ilvl;
+        break;
+      }
+      baseId = styleBasedOnMap.get(baseId);
+    }
+  }
+
+  return { stylesMap, numToAbstractMap, abstractLevelsMap, numStartOverrideMap };
 }
 
 /**
@@ -2153,9 +2183,45 @@ function collectOrderedParagraphsFromXmlDoc(xmlDoc: Document): Element[] {
   const allParas: Element[] = [];
   const allElements = xmlDoc.getElementsByTagName('*');
   for (let i = 0; i < allElements.length; i++) {
-    if (getLocalTagName(allElements[i]) === 'p') {
-      allParas.push(allElements[i]);
+    if (getLocalTagName(allElements[i]) !== 'p') continue;
+    const para = allElements[i];
+    // Khung chữ (textbox) trong Word nằm đồng thời ở mc:Choice (wps:txbx) và
+    // mc:Fallback (v:textbox) với nội dung GIỐNG HỆT nhau. Chỉ lấy bản Choice,
+    // bỏ đoạn văn trong Fallback nếu Choice anh em cũng có txbxContent, nếu
+    // không mỗi câu trong khung chữ bị nhân đôi thành 2 câu.
+    let node: Node | null = para.parentNode;
+    let insideFallback = false;
+    let alternateContent: Element | null = null;
+    while (node) {
+      const el = node as Element;
+      if (el.tagName) {
+        const t = getLocalTagName(el);
+        if (t === 'fallback') insideFallback = true;
+        if (t === 'alternatecontent') {
+          alternateContent = el;
+          break;
+        }
+      }
+      node = node.parentNode;
     }
+    if (insideFallback && alternateContent) {
+      const subs = alternateContent.getElementsByTagName('*');
+      let choiceHasTextbox = false;
+      for (let k = 0; k < subs.length; k++) {
+        if (getLocalTagName(subs[k]) === 'choice') {
+          const choiceSubs = subs[k].getElementsByTagName('*');
+          for (let j = 0; j < choiceSubs.length; j++) {
+            if (getLocalTagName(choiceSubs[j]) === 'txbxcontent') {
+              choiceHasTextbox = true;
+              break;
+            }
+          }
+        }
+        if (choiceHasTextbox) break;
+      }
+      if (choiceHasTextbox) continue;
+    }
+    allParas.push(para);
   }
 
   // Kiểm tra các hàng bảng <w:tr> có ô bên trái chỉ chứa hình ảnh và ô bên phải chứa chữ "Câu X..."
@@ -2663,7 +2729,9 @@ function extractParagraphsFromDocxXml(
           isAutoNumbered = false;
         } else {
           const counterKey = `${resolvedNumId}:${resolvedIlvl}`;
-          const currentCount = (listCounters.get(counterKey) ?? lvlInfo.start - 1) + 1;
+          const startAt =
+            numberingCtx.numStartOverrideMap.get(resolvedNumId) ?? lvlInfo.start;
+          const currentCount = (listCounters.get(counterKey) ?? startAt - 1) + 1;
           listCounters.set(counterKey, currentCount);
 
           // Reset bộ đếm của các cấp con sâu hơn (ilvl lớn hơn)
@@ -2717,7 +2785,9 @@ function extractParagraphsFromDocxXml(
             !/^[*#]?[A-Da-d]\s*[.:)\-–—]/.test(joinedPreview)
           ) {
             runs.unshift({
-              text: `Câu ${currentCount}. `,
+              // Cấp 0 là câu hỏi; cấp sâu là ý con, chỉ giữ số thứ tự
+              // thường để không bị mở thành câu hỏi riêng.
+              text: ilvlNum === 0 ? `Câu ${currentCount}. ` : `${currentCount}. `,
               isUnderline: false,
               isRed: false,
               isBold: true,
@@ -2755,6 +2825,7 @@ function extractParagraphsFromDocxXml(
         hasRed: finalRuns.some((r) => r.isRed && r.text.trim().length > 0),
         hasFormula: hasFormula || finalRuns.some((r) => r.hasFormula),
         isAutoNumbered,
+        numberingLevel: parseInt(resolvedIlvl || '0', 10) || 0,
         images: paragraphImages,
         rawFormulaXml,
         formulaLatex,
@@ -4100,6 +4171,8 @@ interface ExtractedLineItem {
   fullSegment: string;
   markerStart: number;
   isStarred: boolean;
+  // Nhãn trần không dấu ngoặc/chấm phía sau (vd "a Nội dung...", "A Nội dung...")
+  isBareLabel?: boolean;
 }
 
 /**
@@ -4216,10 +4289,30 @@ function extractSequentialOptionsFromLine(
  * Chống tách nhầm các ký hiệu kiểu gen (aa), (bb), (ab) hoặc hình a) nằm bên trong câu
  */
 function extractSequentialSubItemsFromLine(
-  lineText: string
+  lineText: string,
+  allowBareOrUpperLabel = false
 ): { leadingStem: string; items: ExtractedLineItem[] } {
   if (isExamInstructionLine(lineText)) {
     return { leadingStem: lineText, items: [] };
+  }
+  // Trong Phần II Đúng-Sai, ý ghi A. B. C. D. viết hoa (kể cả chung một dòng)
+  // vẫn là ý a/b/c/d, không phải phương án Phần I (thầy chốt 23/12/2026).
+  if (allowBareOrUpperLabel) {
+    const orderedUpper = findOrderedFourMarkers(lineText, ['A', 'B', 'C', 'D'], true);
+    if (orderedUpper) {
+      const [mA, mB, mC, mD] = orderedUpper;
+      const seg = (m: typeof mA, next?: typeof mA) => ({
+        label: m.label.toLowerCase(),
+        text: lineText.slice(m.contentStart, next ? next.markerStart : undefined).trim(),
+        fullSegment: lineText.slice(m.markerStart, next ? next.markerStart : undefined),
+        markerStart: m.markerStart,
+        isStarred: m.isStarred,
+      });
+      return {
+        leadingStem: lineText.slice(0, mA.markerStart).trim(),
+        items: [seg(mA, mB), seg(mB, mC), seg(mC, mD), seg(mD)],
+      };
+    }
   }
   const orderedFour = findOrderedFourMarkers(lineText, ['a', 'b', 'c', 'd'], true);
   if (orderedFour) {
@@ -4261,6 +4354,29 @@ function extractSequentialSubItemsFromLine(
 
   const startMatch = lineText.match(/^\s*([*#]?\s*([a-d])\s*[).:])\s+/);
   if (!startMatch) {
+    if (allowBareOrUpperLabel) {
+      // Nhãn trần không dấu ngoặc/chấm ("a Nội dung...", "A Nội dung...") hoặc
+      // nhãn viết hoa có dấu ("A. Nội dung...") ở đầu dòng trong Phần II.
+      // Chỉ tách một ý ở đầu dòng; vòng lặp dựng câu kiểm tra đúng thứ tự
+      // a -> b -> c -> d trước khi nhận để không hút nhầm thân câu.
+      const bareMatch = lineText.match(/^\s*([*#]?)\s*([a-dA-D])(?:\s*[).:])?\s+(\S[\s\S]*)$/);
+      if (bareMatch) {
+        const markerStart = lineText.indexOf(bareMatch[2]);
+        return {
+          leadingStem: '',
+          items: [
+            {
+              label: bareMatch[2].toLowerCase(),
+              text: bareMatch[3].trim(),
+              fullSegment: lineText.slice(markerStart),
+              markerStart,
+              isStarred: bareMatch[1] === '*' || bareMatch[1] === '#',
+              isBareLabel: true,
+            },
+          ],
+        };
+      }
+    }
     return { leadingStem: '', items: [] };
   }
 
@@ -4427,6 +4543,11 @@ export function buildQuestionsFromParsedParagraphs(
   // câu hỏi thật thì nó thành phần mở đầu của thân câu đó; gặp tiêu đề phần
   // hoặc mốc HẾT thì bị bỏ. (Chuẩn bộ cắt đề trochoi, 20/11/2026.)
   let deferredContextParas: ParsedParagraph[] = [];
+  // Câu được mở khi đã thấy tiêu đề PHẦN I rõ ràng: phương án ghi a) b) c) d)
+  // (kể cả đánh số tự động chữ thường) trong vùng này là phương án Phần I,
+  // không chuyển sang Phần II Đúng-Sai.
+  const explicitPart1Questions = new WeakSet<ExamQuestion>();
+  let seenExplicitPart1Header = false;
 
   // BẢN ĐỒ NEO VỊ TRÍ INLINE CỦA ẢNH (toàn bộ đề): imageId -> {before, after}
   // tính từ runs gốc của mọi đoạn. Dùng để gắn InlineImagePlacement vào thân
@@ -4620,6 +4741,9 @@ export function buildQuestionsFromParsedParagraphs(
       essayAnswer: currentPart === 'PART_4' ? extractedInlineExplanation : undefined,
       explanation: extractedInlineExplanation || undefined,
     };
+    if (currentPart === 'PART_1' && seenExplicitPart1Header) {
+      explicitPart1Questions.add(currentQuestion);
+    }
 
     if (currentPart === 'PART_3') {
       const ansKeyword = stemContent.match(/(?:Đáp\s*án|Đáp\s*số|ĐS|Kết\s*quả)\s*[:=]\s*([-\d.,]+)/i);
@@ -4683,6 +4807,7 @@ export function buildQuestionsFromParsedParagraphs(
     // Nếu câu hỏi đang ở PART_1 nhưng hoàn toàn không có phương án A,B,C,D mà lại có đủ 4 ý a), b), c), d) -> chuyển câu này sang PART_2
     if (
       currentQuestion.part === 'PART_1' &&
+      !explicitPart1Questions.has(currentQuestion) &&
       (!currentQuestion.options || currentQuestion.options.length === 0)
     ) {
       const combinedCheck = [
@@ -4864,6 +4989,7 @@ export function buildQuestionsFromParsedParagraphs(
       deferredContextParas = [];
       inIgnoredEssaySection = false;
       currentPart = partHeaderType;
+      seenExplicitPart1Header = partHeaderType === 'PART_1';
       continue;
     }
 
@@ -4912,6 +5038,13 @@ export function buildQuestionsFromParsedParagraphs(
     const isAutoNumberQuestion =
       Boolean(text) &&
       para.isAutoNumbered &&
+      // Ý con tự luận đánh số tự động cấp sâu (ilvl >= 1) thuộc câu cha,
+      // không mở câu tự luận riêng.
+      !(
+        currentPart === 'PART_4' &&
+        currentQuestion?.part === 'PART_4' &&
+        (para.numberingLevel || 0) >= 1
+      ) &&
       !/^\s*[*#]?[A-D]\s*[.:)]/i.test(text) &&
       !/^\s*[*#]?[a-d]\s*[).:]/i.test(text) &&
       !/^(?:Đáp\s*án|Đáp\s*số|ĐS|Lời\s*giải|Hướng\s*dẫn|Gợi\s*ý\s*đáp\s*án|Đáp\s*án\s*gợi\s*ý)/i.test(text) &&
@@ -5065,7 +5198,7 @@ export function buildQuestionsFromParsedParagraphs(
         : { leadingStem: '', items: [] };
     const subExtraction =
       currentPart === 'PART_2' || (currentPart === 'PART_1' && optExtraction.items.length === 0)
-        ? extractSequentialSubItemsFromLine(text)
+        ? extractSequentialSubItemsFromLine(text, currentPart === 'PART_2')
         : { leadingStem: '', items: [] };
 
     // Nếu câu hỏi hiện tại đã đủ 4 phương án A,B,C,D (hoặc 4 ý a,b,c,d) mà gặp đoạn văn có chữ mới không phải là phương án hay lời giải:
@@ -5259,6 +5392,39 @@ export function buildQuestionsFromParsedParagraphs(
             isCorrect,
           });
         }
+      } else if (
+        subExtraction.items.length > 0 &&
+        explicitPart1Questions.has(currentQuestion)
+      ) {
+        // Đã có tiêu đề PHẦN I rõ ràng mà phương án ghi a) b) c) d) (kể cả
+        // đánh số tự động chữ thường): vẫn là phương án A/B/C/D của Phần I.
+        if (subExtraction.leadingStem) {
+          currentQuestion.stemText +=
+            (currentQuestion.stemText ? ' ' : '') + subExtraction.leadingStem;
+        }
+        for (const item of subExtraction.items) {
+          const label = item.label.toUpperCase() as 'A' | 'B' | 'C' | 'D';
+          const hl = checkRangeHighlight(
+            para.runs,
+            rawJoined,
+            item.text,
+            item.markerStart,
+            item.fullSegment
+          );
+          const isCorrect = item.isStarred || hl.isUnderline || hl.isRed;
+          currentQuestion.options = currentQuestion.options || [];
+          currentQuestion.options.push({
+            id: `${currentQuestion.id}-opt-${label}-${currentQuestion.options.length}`,
+            originalLabel: label,
+            currentLabel: label,
+            text: item.text,
+            images: paraItemImages.get(item.label),
+            inlineImages: placementsFor(paraItemImages.get(item.label)),
+            isUnderline: hl.isUnderline || item.isStarred,
+            isRed: hl.isRed || item.isStarred,
+            isCorrect,
+          });
+        }
       } else if (subExtraction.items.length > 0 && (!currentQuestion.options || currentQuestion.options.length === 0)) {
         // Câu hỏi Đúng/Sai (a, b, c, d) nhưng trong đề không có dòng tiêu đề "PHẦN II"
         currentQuestion.part = 'PART_2';
@@ -5295,8 +5461,14 @@ export function buildQuestionsFromParsedParagraphs(
         currentQuestion.stemText += (currentQuestion.stemText ? ' ' : '') + text;
       }
     } else if (currentQuestion.part === 'PART_2') {
-      const p2Extraction = extractSequentialSubItemsFromLine(text);
-      if (p2Extraction.items.length > 0) {
+      const p2Extraction = extractSequentialSubItemsFromLine(text, true);
+      // Nhãn trần ("a Nội dung...") chỉ nhận khi đúng ý kế tiếp theo thứ tự
+      // a -> b -> c -> d; sai thứ tự thì giữ nguyên là thân câu.
+      const bareOutOfOrder =
+        p2Extraction.items.length === 1 &&
+        p2Extraction.items[0].isBareLabel &&
+        'abcd'.indexOf(p2Extraction.items[0].label) !== (currentQuestion.subItems?.length || 0);
+      if (p2Extraction.items.length > 0 && !bareOutOfOrder) {
         if (p2Extraction.leadingStem) {
           currentQuestion.stemText +=
             (currentQuestion.stemText ? ' ' : '') + p2Extraction.leadingStem;
