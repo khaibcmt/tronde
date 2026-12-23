@@ -1229,7 +1229,7 @@ III. QUY TRÌNH HƯỚNG DẪN SỬ DỤNG 6 BƯỚC THỰC CHIẾN
                       badge: 'PHẦN I · KHUNG XANH LAM',
                       title: 'Trắc Nghiệm Nhiều Lựa Chọn (A, B, C, D)',
                       rules: [
-                        'Mỗi câu bắt đầu bằng "Câu 1.", "Câu 2."... gồm 4 phương án A., B., C., D.',
+                        'Mỗi câu bắt đầu bằng "Câu 1.", "Câu 2."... gồm 4 phương án A., B., C., D. Cũng nhận: câu/phương án nằm trong bảng hoặc khung chữ, phương án A) B) C) D) hoặc A: B: C: D:, 4 phương án chung một dòng, và đánh số tự động của Word (danh sách 1. 2. 3. cho câu, A. B. C. D. hoặc a) b) c) d) cho phương án).',
                         'Đánh dấu đáp án đúng bằng Gạch chân (Ctrl+U), Tô màu đỏ/xanh nổi bật, Tô nền Highlight hoặc ghi ở bảng đáp án cuối đề.',
                         'Hình ảnh đặt ở phần dẫn, đặt ở dòng riêng dưới 4 phương án A/B/C/D hoặc đặt trong bảng 2 cột đều được tự động gắn đúng vào câu hỏi.',
                       ],
@@ -1240,8 +1240,8 @@ III. QUY TRÌNH HƯỚNG DẪN SỬ DỤNG 6 BƯỚC THỰC CHIẾN
                       badge: 'PHẦN II · KHUNG TÍM THẠCH ANH',
                       title: 'Trắc Nghiệm Đúng / Sai (4 Ý a, b, c, d)',
                       rules: [
-                        'Mỗi câu có phần dẫn và 4 mệnh đề nhỏ ký hiệu a), b), c), d).',
-                        'Mệnh đề nào ĐÚNG thì Gạch chân hoặc Tô đỏ (hoặc ghi Đ/Đúng ở cuối mệnh đề); mệnh đề không đánh dấu nhận là SAI. Hệ thống tự động cảnh báo nếu cả 4 ý đều Đúng hoặc cả 4 ý đều Sai.',
+                        'Mỗi câu có phần dẫn và 4 mệnh đề nhỏ ký hiệu a), b), c), d). Cũng nhận ý ghi a b c d không có dấu ngoặc đơn, hoặc ghi A B C D viết hoa trong Phần II.',
+                        'Mệnh đề nào ĐÚNG thì Gạch chân hoặc Tô đỏ — chỉ tô đỏ chữ/nội dung ý đúng cũng được nhận đáp án (hoặc ghi Đ/Đúng ở cuối mệnh đề); mệnh đề không đánh dấu nhận là SAI. Hệ thống tự động cảnh báo nếu cả 4 ý đều Đúng hoặc cả 4 ý đều Sai.',
                         'Điểm chuẩn CV 7991: 1,0 điểm/câu (4 câu = 16 lệnh = 4,0 điểm).',
                       ],
                       sample: 'a) Mạch mới tổng hợp chiều 5’→3’. (Gạch chân = ĐÚNG)\nb) Enzyme tháo xoắn là DNA polymerase. (= SAI)',
