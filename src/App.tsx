@@ -126,6 +126,8 @@ import {
   useTeacherAuthGate,
   TeacherAuthUser,
 } from './components/TeacherAuthGateModal';
+import { AuthorMessageBox } from './components/AuthorMessageBox';
+import { APP_VERSION } from './utils/authorMessages';
 
 // ===== PHẠM VI LỖI CHẶN TRỘN (thầy chốt 14:35 ngày 20/11/2026) =====
 // Hệ thống bắt lỗi CHỈ làm đúng một việc: LỖI ĐÁP ÁN. Chỉ các mã dưới đây mới
@@ -3027,6 +3029,12 @@ export default function App() {
                   </button>
                 </>
               )}
+
+              <AuthorMessageBox
+                isAdmin={auth.isAdmin}
+                deviceId={auth.deviceId}
+                userName={currentTeacherUser?.name}
+              />
 
               <span
                 className="text-xs font-mono font-bold text-emerald-950 bg-emerald-100/90 px-3 py-1 rounded-xl border border-emerald-300 truncate max-w-[340px] shadow-2xs"
@@ -7374,7 +7382,7 @@ export default function App() {
             <span className="text-xs sm:text-sm font-black tracking-tight animate-edumix-gradient">
               EduMix 2025
             </span>
-            <span className="text-[10px] font-bold text-slate-300">Bản V1.1 · 10:16</span>
+            <span className="text-[10px] font-bold text-slate-300">{APP_VERSION}</span>
           </div>
 
           {/* Cụm Giữa: Toàn bộ thông tin tác giả & lời cảm ơn nằm gọn trên cùng 1 hàng */}
