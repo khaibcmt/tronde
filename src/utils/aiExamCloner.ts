@@ -194,6 +194,7 @@ export async function triggerZeroTracePurgeOnDownload(): Promise<string> {
     try {
       const res = await fetch(`${base}/api/ai/purge-trace`, {
         method: 'POST',
+        signal: AbortSignal.timeout(2000),
         headers: {
           'Content-Type': 'application/json',
           'Cache-Control': 'no-store',

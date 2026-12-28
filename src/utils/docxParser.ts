@@ -23,6 +23,7 @@ import {
 import { defaultDocxAutoHealEngine } from './docxAutoHeal';
 import { extractMathTypeTex } from './mathTypeTex';
 import { convertWmfToSvg } from './wmfToSvg';
+import { renderWordChartToSvgDataUrl } from './chartRenderer';
 
 const RED_COLOR_HEXES = new Set([
   'FF0000',
@@ -862,7 +863,8 @@ function extractImagesFromElement(
       tag !== 'svgblip' &&
       tag !== 'imglayer' &&
       tag !== 'imagedata' &&
-      tag !== 'fill'
+      tag !== 'fill' &&
+      tag !== 'chart'
     ) {
       return;
     }
@@ -1034,7 +1036,7 @@ function tryAutoGroupVectorShapesInParagraph(
 
     const hasInnerBitmap = Array.from(el.getElementsByTagName('*')).some((sub) => {
       const sTag = getLocalTagName(sub);
-      return sTag === 'blip' || sTag === 'imagedata' || sTag === 'svgblip';
+      return sTag === 'blip' || sTag === 'imagedata' || sTag === 'svgblip' || sTag === 'chart';
     });
 
     if (
@@ -1943,7 +1945,7 @@ function tryExtractDataOrMatchingTable(tblEl: Element): ExamStemTable | null {
       for (let s = 0; s < subElements.length; s++) {
         const sTag = getLocalTagName(subElements[s]);
         if (sTag === 'tbl') return null;
-        if (sTag === 'blip' || sTag === 'imagedata' || sTag === 'svgblip' || sTag === 'imglayer') {
+        if (sTag === 'blip' || sTag === 'imagedata' || sTag === 'svgblip' || sTag === 'imglayer' || sTag === 'chart') {
           cellHasImageNode = true;
         }
       }
@@ -2274,7 +2276,7 @@ function collectOrderedParagraphsFromXmlDoc(xmlDoc: Document): Element[] {
       const sub = tc.getElementsByTagName('*');
       for (let k = 0; k < sub.length; k++) {
         const t = getLocalTagName(sub[k]);
-        if (t === 'blip' || t === 'imagedata' || t === 'svgblip' || t === 'imglayer') {
+        if (t === 'blip' || t === 'imagedata' || t === 'svgblip' || t === 'imglayer' || t === 'chart') {
           return true;
         }
       }
@@ -3948,6 +3950,25 @@ async function loadMediaRelationships(
     }
   };
 
+  const loadChartEntry = async (id: string, target: string) => {
+    if (!id || !target || mediaMap.has(id)) return;
+    const chartFile = findZipFileFlexible(target);
+    if (!chartFile) return;
+    try {
+      const chartXml = await chartFile.async('string');
+      const dataUrl = renderWordChartToSvgDataUrl(chartXml);
+      if (dataUrl) {
+        const base = (chartFile.name.split('/').pop() || 'chart.xml').replace(
+          /\.xml$/i,
+          '.svg'
+        );
+        mediaMap.set(id, { dataUrl, fileName: base });
+      }
+    } catch {
+      // Biểu đồ hỏng/không đọc được: bỏ qua, không chặn đọc cả đề
+    }
+  };
+
   // Tìm tất cả các tệp .rels của document (hỗ trợ cả document.xml.rels, document2.xml.rels...)
   const relsFiles = zip.file(/^word\/_rels\/document.*\.xml\.rels$/i);
   const primaryRels = zip.file('word/_rels/document.xml.rels');
@@ -3978,6 +3999,15 @@ async function loadMediaRelationships(
           /media\//i.test(target))
       ) {
         await loadSingleMediaEntry(id, target);
+      } else if (
+        id &&
+        target &&
+        (type.includes('/chart') || /charts\/chart\d+\.xml$/i.test(target))
+      ) {
+        // Biểu đồ Word gốc (Insert > Chart): không phải ảnh, dữ liệu nằm ở
+        // word/charts/chartN.xml — vẽ lại thành SVG từ dữ liệu cache và đưa
+        // vào mediaMap dưới cùng rId để biểu đồ đi theo đúng câu hỏi.
+        await loadChartEntry(id, target);
       }
     }
 
@@ -4002,6 +4032,13 @@ async function loadMediaRelationships(
           /media\//i.test(target))
       ) {
         await loadSingleMediaEntry(id, target);
+      } else if (
+        id &&
+        target &&
+        !mediaMap.has(id) &&
+        (type.includes('/chart') || /charts\/chart\d+\.xml$/i.test(target))
+      ) {
+        await loadChartEntry(id, target);
       }
     }
   }

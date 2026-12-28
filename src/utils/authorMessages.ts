@@ -7,7 +7,7 @@
  */
 import { defaultFetch, fbGet, fbPatch, fbPut, fbUrl } from './teacherLicense';
 
-export const APP_VERSION = 'Bản V1.2 · 10:39';
+export const APP_VERSION = 'Bản V1.3 · 21:04';
 export const MESSAGES_NODE = 'tronde_author_messages';
 export const LS_LAST_SENT = 'tronde_author_msg_last';
 export const SEND_COOLDOWN_MS = 60 * 1000;

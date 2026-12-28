@@ -1941,7 +1941,11 @@ function computeImageExtentTwips(img: ExamImageAttachment): {
   const knownWTwips =
     img.widthTwips && img.widthTwips > 0 ? img.widthTwips : svgSize.widthTwips;
   const rawWTwips = knownWTwips && knownWTwips > 0 ? knownWTwips : 3000;
-  const clampedWTwips = Math.min(5400, Math.max(60, rawWTwips));
+  // Biểu đồ Word gốc (chartN.svg do bộ đọc vẽ lại): cỡ gốc trong đề thường
+  // ~15cm bề ngang, ép về trần ảnh thường 5400 twips thì chữ/số liệu quá nhỏ
+  // không đọc được — cho riêng biểu đồ trần 8500 twips (~15cm, vừa vùng chữ).
+  const isWordChart = /chart\d+\.svg$/i.test(img.fileName || '');
+  const clampedWTwips = Math.min(isWordChart ? 8500 : 5400, Math.max(60, rawWTwips));
   let clampedHTwips = Math.round(clampedWTwips / aspect);
   if (clampedHTwips > 4000) {
     clampedHTwips = 4000;

@@ -600,6 +600,7 @@ export default function App() {
   // bất kỳ nội dung nào của đề vừa xử lý. Cấu hình trộn + tài khoản + key
   // của giáo viên được GIỮ NGUYÊN (đó không phải nội dung đề).
   const resetWorkspaceToDefault = () => {
+    originalExamFileRef.current = null;
     setQuestions(
       recalculateQuestionNumbering(SAMPLE_2025_EXAM_WITH_ERRORS, true)
     );
@@ -644,6 +645,25 @@ export default function App() {
     downloadedItemLabel: string,
     wipeWorkspace = false
   ) => {
+    // Nút TẢI VỀ .ZIP (wipeWorkspace): LUÔN xoá sạch + khôi phục đề mặc định
+    // ngay khi tải xong, không phụ thuộc công tắc Zero-Trace và KHÔNG chờ
+    // mạng. Bản cũ chờ triggerZeroTracePurgeOnDownload() gọi máy chủ AI cũ
+    // (fetch không timeout) xong mới reset — máy chủ treo thì đề của giáo
+    // viên cứ còn nguyên trên giao diện sau khi tải (thầy báo 28/12/2026).
+    if (wipeWorkspace) {
+      postDownloadPurgeRef.current = true;
+      resetWorkspaceToDefault();
+      void clearWorkSession();
+      const purgedAt = new Date().toLocaleTimeString('vi-VN');
+      setLastPurgedTime(purgedAt);
+      // Báo máy chủ xoá dấu vết ở nền, không chặn giao diện
+      void triggerZeroTracePurgeOnDownload().catch(() => undefined);
+      setStatusBanner({
+        type: 'SUCCESS',
+        text: `Đã tải xuống [${downloadedItemLabel}] & đã XÓA SẠCH đề vừa trộn khỏi app — app đã trở về ĐỀ MẶC ĐỊNH BAN ĐẦU (Zero-Trace lúc ${purgedAt})!`,
+      });
+      return;
+    }
     if (!zeroRetentionMode) {
       setStatusBanner({
         type: 'SUCCESS',
@@ -651,18 +671,9 @@ export default function App() {
       });
       return;
     }
-    const purgedAt = await triggerZeroTracePurgeOnDownload();
+    const purgedAt = new Date().toLocaleTimeString('vi-VN');
     setLastPurgedTime(purgedAt);
-    if (wipeWorkspace) {
-      postDownloadPurgeRef.current = true;
-      await clearWorkSession();
-      resetWorkspaceToDefault();
-      setStatusBanner({
-        type: 'SUCCESS',
-        text: `Đã tải xuống [${downloadedItemLabel}] & đã XÓA SẠCH đề vừa trộn khỏi app — app đã trở về ĐỀ MẶC ĐỊNH BAN ĐẦU (Zero-Trace lúc ${purgedAt})!`,
-      });
-      return;
-    }
+    void triggerZeroTracePurgeOnDownload().catch(() => undefined);
     setStatusBanner({
       type: 'SUCCESS',
       text: `Đã tải xuống thành công: ${downloadedItemLabel} (Zero-Trace lúc ${purgedAt}).`,
